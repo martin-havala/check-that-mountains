@@ -1,1 +1,0 @@
-import{E as e,Q as t,j as n,w as r,y as i}from"../chunks/CfymWwwT.js";var a=e(`<div class="body svelte-12qhfyh"><!></div>`);function o(e,o){var s=a(),c=n(s);i(c,()=>o.children),t(s),r(e,s)}export{o as component};

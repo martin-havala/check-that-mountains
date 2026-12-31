@@ -136,7 +136,7 @@ export function renderData(
 		])
 		.join('path')
 		.attr('class', 'skyline')
-		// fills are set here because the stylesheet does not reach the <use> copy of #hills
+		// colors are set here because the stylesheet does not reach the <use> copy of #hills in every browser
 		.style('fill', "url('#gradient')")
 		.attr('d', line)
 		.attr('stroke-width', 2);
@@ -146,6 +146,7 @@ export function renderData(
 		.join('path')
 		.attr('class', 'peaks')
 		.attr('fill', 'transparent')
+		.attr('stroke', 'black')
 		.attr('d', line)
 		.attr('stroke-width', (d, i) => (lines.length * 3 - i) / lines.length);
 
