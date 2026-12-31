@@ -1,8 +1,6 @@
 <script lang="ts">
-	import { MOOD_IMAGE, type CurrData } from '$lib/model';
-	import * as d3 from 'd3';
-
-	import { analyseData, renderData } from '$lib/data';
+	import { MOOD_IMAGE, type CurrData } from '#lib/model.ts';
+	import { analyseData, renderData } from '#lib/data.ts';
 	import { DateInput } from 'date-picker-svelte';
 	import img_bitcoin from '../assets/bitcoin.svg';
 	import img_check from '../assets/check_out.svg';
@@ -13,100 +11,66 @@
 	import img_happy from '../assets/happy.svg';
 	import img_suspect from '../assets/suspect.svg';
 	import { onMount } from 'svelte';
+	import { COINCAP_API_KEY } from '$app/env/public';
 
-	let startDate = new Date('2015-01-24T06:00:00.000');
-	let minDate = new Date('2015-01-24T06:00:00.000');
-	let maxDate = new Date();
+	const startDate = new Date();
+	startDate.setFullYear(startDate.getFullYear() - 1);
+	const maxDate = new Date();
 	maxDate.setDate(maxDate.getDate() - 3);
-	let closeOnSelection = true;
 
-	let range = [
-		[0, 0],
-		[new Date(), new Date()]
-	];
-
-	let svg: SVGElement;
-	let width = 300;
-	let height = 120;
-	let xScale = d3.scaleLinear().domain(range[0]).range([0, width]);
-	let yScale = d3.scaleTime().domain(range[1]).range([height, 0]);
-	let moodImg = img_happy;
-
-	function resize() {
-		({ width, height } = svg.getBoundingClientRect());
-	}
-
-	const line = d3
-		.line()
-		.x((d) => xScale(d[0]))
-		.y((d) => yScale(d[1]));
-
-	export const load = async ({ fetch, params }) => {
-		const res = await fetch(
-			`https://api.coincap.io/v2/assets/bitcoin/history?interval=d1&start=${startDate.getTime()}&end=${new Date().getTime()}`,
-			{
-				method: 'GET',
-				redirect: 'follow'
-			}
-		);
-		const item = await res.json();
-
-		return { item };
+	const moodImages = {
+		[MOOD_IMAGE.HAPPY]: img_happy,
+		[MOOD_IMAGE.SAD]: img_desperate,
+		[MOOD_IMAGE.DISAPPOINTED]: img_suspect
 	};
 
-	function getData() {
-		return fetch(
-			`https://api.coincap.io/v2/assets/bitcoin/history?interval=d1&start=${startDate.getTime()}&end=${new Date().getTime()}`,
-			{
-				method: 'GET',
-				redirect: 'follow'
-			}
-		)
-			.then((data) => data.json())
-			.then((data: CurrData[]) =>
-				data.data.map((item: CurrData) => ({
-					date: new Date(item.date),
-					priceUsd: +item.priceUsd
-				}))
-			)
-			.then((d) => analyseData(d))
-			.then((data) => {
-				renderData(svg, xScale, yScale, line, data);
-				console.log(data.moodImg);
-				switch (data.moodImg) {
-					case MOOD_IMAGE.HAPPY: {
-						moodImg = img_happy;
-						break;
-					}
-					case MOOD_IMAGE.SAD: {
-						moodImg = img_desperate;
-						break;
-					}
-					default:
-						moodImg = img_suspect;
-				}
-			});
+	let svg: SVGSVGElement;
+	let moodImg = $state(img_happy);
+	let failed = $state(false);
+
+	async function fetchPrices(start: Date): Promise<CurrData[]> {
+		const res = await fetch(
+			`https://rest.coincap.io/v3/assets/bitcoin/history?interval=d1&start=${start.getTime()}&end=${Date.now()}`,
+			{ headers: { Authorization: `Bearer ${COINCAP_API_KEY}` } }
+		);
+		if (!res.ok) throw new Error(`CoinCap responded with ${res.status}`);
+		const { data }: { data: { priceUsd: string; date: string }[] } = await res.json();
+		if (!data.length) throw new Error('CoinCap returned no prices');
+		return data.map((item) => ({ date: new Date(item.date), priceUsd: +item.priceUsd }));
+	}
+
+	async function update(start: Date) {
+		try {
+			const result = analyseData(await fetchPrices(start));
+			renderData(svg, result);
+			moodImg = moodImages[result.moodImg];
+			failed = false;
+		} catch (error) {
+			console.error(error);
+			failed = true;
+		}
 	}
 
 	onMount(() => {
-		getData();
+		update(startDate);
 	});
 </script>
 
-<svelte:window on:resize={resize} />
 <div class="flex">
-	<div>When did you invest? &nbsp;</div>
-	<div>
-		<DateInput
-			bind:value={startDate}
-			bind:closeOnSelection
-			bind:max={maxDate}
-			bind:min={minDate}
-			on:select={getData}
-			format="yyyy-MM-dd"
-		/>
-	</div>
+	<label for="start-date">When did you invest? &nbsp;</label>
+	<DateInput
+		id="start-date"
+		value={startDate}
+		min={startDate}
+		max={maxDate}
+		closeOnSelection
+		onselect={update}
+		format="yyyy-MM-dd"
+	/>
 </div>
+{#if failed}
+	<p role="alert">Could not load bitcoin prices. Please try again later.</p>
+{/if}
 <svg bind:this={svg}>
 	<defs>
 		<linearGradient id="gradient" gradientTransform="rotate(270, 0.5, 0.5)">
@@ -140,9 +104,9 @@
 	<image href={clouds} height="300" width="300" x="300" y="0" />
 	<image href={clouds_backwards} height="300" width="300" x="300" y="300" />
 
-	<g id="hills" class="hills" transform="translate(300, 30)" />
+	<g id="hills" class="hills" transform="translate(300, 30)"></g>
 	<use href="#hills" x="-300" y="300" />
-	<g id="plot" transform="translate(0,330)" />
+	<g id="plot" transform="translate(0,330)"></g>
 	<line x1="0" y1="360" x2="300" y2="360" />
 	<line x1="0" y1="400" x2="300" y2="400" />
 	<line x1="0" y1="440" x2="300" y2="440" />
@@ -157,10 +121,9 @@
 	<use href="#frame" x="0" y="300" />
 	<use href="#frame" x="300" y="0" />
 	<use href="#frame" x="300" y="300" />
-	<path class="peaks skyline currency" />
 </svg>
 
-<style lang="scss" global>
+<style>
 	svg {
 		width: 600px;
 		height: 600px;
@@ -171,7 +134,7 @@
 
 		:global(path.peaks) {
 			stroke: black;
-			fill:transparent;
+			fill: transparent;
 		}
 		:global(.currency) {
 			stroke: orange;

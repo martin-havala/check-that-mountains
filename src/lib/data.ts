@@ -1,21 +1,18 @@
 import * as d3 from 'd3';
-import { MOOD_IMAGE, type CurrData } from '$lib/model';
-import { debug } from 'svelte/internal';
+import { MOOD_IMAGE, type CurrData } from '#lib/model.ts';
 
 export function analyseData(data: CurrData[]): {
-	data: any;
+	data: CurrData[];
 	moodImg: MOOD_IMAGE;
-	lines: any[][];
-	skyline: any[];
+	lines: CurrData[][];
+	skyline: CurrData[];
 } {
-	const [min, max] = d3.extent([...data.map((d: CurrData) => d.priceUsd), 0]);
 	const blur = Math.ceil(data.length / 23);
 	const blurredData: CurrData[] = [];
 	for (let i = blur; i < data.length; i++) {
 		blurredData.push({
 			date: data[i].date,
-			priceUsd: data.slice(i - blur, i).reduce((ac, v, i) => ac + (i * +v.priceUsd) / blur, 0),
-			time: data[i].time
+			priceUsd: data.slice(i - blur, i).reduce((ac, v, i) => ac + (i * v.priceUsd) / blur, 0)
 		});
 	}
 	const hills = [data.slice(0, blur)];
@@ -60,8 +57,8 @@ export function analyseData(data: CurrData[]): {
 
 	const moodImg =
 		data[0].priceUsd < data[data.length - 1].priceUsd
-			? data[data.length - lastSegment.length ?? 1].priceUsd <
-			  lastSegment[lastSegment.length - 1].priceUsd
+			? data[data.length - lastSegment.length].priceUsd <
+				lastSegment[lastSegment.length - 1].priceUsd
 				? MOOD_IMAGE.HAPPY
 				: MOOD_IMAGE.DISAPPOINTED
 			: MOOD_IMAGE.SAD;
@@ -70,42 +67,38 @@ export function analyseData(data: CurrData[]): {
 	hills.forEach((h) => {
 		const min = d3.minIndex(h.map((h) => h.priceUsd));
 		const max = d3.maxIndex(h.map((h) => h.priceUsd));
-		min > max ? points.push(h[max], h[min]) : points.push(h[min], h[max]);
+		points.push(h[Math.min(min, max)], h[Math.max(min, max)]);
 	});
 
-	const optimizedPoints: object = points.reduce((ac, p, i) => {
-		if (i === 0 || i > points.length - 2) {
-			return { ...ac, [p.date]: p };
-		}
-		if (
-			(p.priceUsd > points[i - 1].priceUsd && p.priceUsd > points[i + 1].priceUsd) ||
-			(p.priceUsd < points[i - 1].priceUsd && p.priceUsd < points[i + 1].priceUsd)
-		) {
-			return { ...ac, [p.date]: p };
-		}
-		return ac;
-	}, {});
+	const turningPoints = new Set(
+		points.filter(
+			(p, i) =>
+				i === 0 ||
+				i === points.length - 1 ||
+				(p.priceUsd > points[i - 1].priceUsd && p.priceUsd > points[i + 1].priceUsd) ||
+				(p.priceUsd < points[i - 1].priceUsd && p.priceUsd < points[i + 1].priceUsd)
+		)
+	);
 
 	const res: CurrData[][] = [[]];
 	const skyline: CurrData[] = [];
 	let buf: CurrData[] = [];
 
 	data.forEach((p, i) => {
-		if ((!!(optimizedPoints as any)[`${p.date}`] && buf.length) || i == data.length - 1) {
+		if ((turningPoints.has(p) && buf.length) || i === data.length - 1) {
 			buf.push(p);
 			let buf2: CurrData[] = [];
 			if (buf[0].priceUsd > p.priceUsd) {
 				const downLine = Math.floor(Math.random() * buf.length * 0.7);
-				buf2 = buf.slice(0, downLine).map((p, i) => ({
+				buf2 = buf.slice(0, downLine).map((p) => ({
 					date: new Date(
 						p.date.getTime() + buf[buf.length - 1].date.getTime() - buf[0].date.getTime()
 					),
-					priceUsd: p.priceUsd + buf[buf.length - 1].priceUsd - buf[0].priceUsd,
-					time: 0
+					priceUsd: p.priceUsd + buf[buf.length - 1].priceUsd - buf[0].priceUsd
 				}));
 			}
 			const skylinePart = buf.filter((p, i) =>
-				i == 0 || i == buf.length - 1 ? 1 : Math.random() > 0.6
+				i === 0 || i === buf.length - 1 || Math.random() > 0.6
 			);
 			res.push([...skylinePart, ...buf2]);
 			skyline.push(...skylinePart);
@@ -113,103 +106,54 @@ export function analyseData(data: CurrData[]): {
 		}
 		buf.push(p);
 	});
-	return { data, moodImg, lines: [...res], skyline };
+	return { data, moodImg, lines: res, skyline };
 }
 
 export function renderData(
-	svg: SVGElement,
-	xScale: d3.xScale,
-	yScale: d3.yScale,
-	line: d3.line,
+	svg: SVGSVGElement,
 	{ data, lines, skyline }: { data: CurrData[]; lines: CurrData[][]; skyline: CurrData[] }
 ) {
-	const plot = d3.select(svg).selectChild('#plot');
-	const hills = d3.select(svg).selectChild('#hills');
-	const hills2 = d3.select(svg).selectChild('#hills2');
-	const [minV, maxV] = d3.extent([...data.map((d) => d.priceUsd), 0]);
-	const [minD, maxD] = d3.extent([...data.map((d) => d.date)]);
+	const [minDate, maxDate] = d3.extent(data, (d) => d.date);
+	const [minPrice, maxPrice] = d3.extent([...data.map((d) => d.priceUsd), 0]);
+	if (!minDate || !maxDate || minPrice === undefined || maxPrice === undefined) return;
 
-	xScale.domain([minD, maxD]);
-	yScale.domain([minV, maxV]);
-	renderHills(line, xScale, yScale, hills, lines, skyline);
-	renderHills(line, xScale, yScale, hills2, lines, skyline);
-	renderPlot(line, plot, data);
-}
+	const xScale = d3.scaleTime([minDate, maxDate], [0, 300]);
+	const yScale = d3.scaleLinear([minPrice, maxPrice], [120, 0]);
+	const line = d3
+		.line<CurrData>()
+		.x((d) => xScale(d.date))
+		.y((d) => yScale(d.priceUsd));
 
-function renderHills(
-	line: d3.line,
-	xScale: d3.xScale,
-	yScale: d3.yScale,
-	hills: d3.Selection,
-	lines: d3.Selection,
-	skyline: CurrData[]
-) {
+	const hills = d3.select(svg).select('#hills');
 	hills
 		.selectAll('path.skyline')
-		.data([skyline], (p) => p.date)
-		.join(
-			(enter) => {
-				const res = enter.append('path').attr('class', 'enter skyline');
-				setTimeout(() => {
-					res.attr('class', 'entered skyline');
-					res.style('fill', "url('#gradient')");
-				}, 1);
-				return res;
-			},
-			(update) => update.attr('class', 'update skyline'),
-			(exit) => {
-				exit.attr('class', 'exit skyline');
-				setTimeout(() => exit.remove(), 400);
-			}
-		)
-		.attr('d', (d) =>
-			line([
-				[xScale.invert(0), yScale.invert(270)],
-				...d.map((p) => [p.date, p.priceUsd]),
-				[xScale.invert(300), yScale.invert(270)]
-			])
-		)
-		.attr('stroke-width', (d, i) => (lines.length * 2 - i) / lines.length);
-
+		.data([
+			[
+				{ date: xScale.invert(0), priceUsd: yScale.invert(270) },
+				...skyline,
+				{ date: xScale.invert(300), priceUsd: yScale.invert(270) }
+			]
+		])
+		.join('path')
+		.attr('class', 'skyline')
+		// fills are set here because the stylesheet does not reach the <use> copy of #hills
+		.style('fill', "url('#gradient')")
+		.attr('d', line)
+		.attr('stroke-width', 2);
 	hills
 		.selectAll('path.peaks')
-		.data(lines, (p) => p.date)
-		.join(
-			(enter) => {
-				const res = enter.append('path').attr('class', 'enter peaks');
-				setTimeout(() => {
-					res.attr('class', 'entered peaks');
-				}, 1);
-				return res;
-			},
-			(update) => update.attr('class', 'update peaks'),
-			(exit) => {
-				exit.attr('class', 'exit ');
-				setTimeout(() => exit.remove(), 400);
-			}
-		)
-		.attr('d', (d) => line(d.map((p) => [p.date, p.priceUsd])))
-		.attr('stroke-width', (d, i) => (lines.length * 3 - i) / lines.length)
-		.attr('fill', 'transparent');
-}
+		.data(lines)
+		.join('path')
+		.attr('class', 'peaks')
+		.attr('fill', 'transparent')
+		.attr('d', line)
+		.attr('stroke-width', (d, i) => (lines.length * 3 - i) / lines.length);
 
-export function renderPlot(line, plot, data) {
-	plot
+	d3.select(svg)
+		.select('#plot')
 		.selectAll('path.currency')
 		.data([data])
-		.join(
-			(enter) => {
-				const res = enter.append('path').attr('class', 'enter currency');
-				setTimeout(() => {
-					res.attr('class', 'entered currency');
-				}, 1);
-				return res;
-			},
-			(update) => update.attr('class', 'update currency'),
-			(exit) => {
-				exit.attr('class', 'exit currency');
-				setTimeout(() => exit.remove(), 400);
-			}
-		)
-		.attr('d', (d) => line(d.map((p) => [p.date, p.priceUsd])));
+		.join('path')
+		.attr('class', 'currency')
+		.attr('d', line);
 }
