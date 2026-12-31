@@ -123,48 +123,10 @@
 <div class="meme">
 	<svg>
 		<defs>
-			<!-- snow, rock and haze from top to bottom -->
-			<linearGradient id="rock-colors" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150">
-				<stop offset="29%" stop-color="#f7fafd" />
-				<stop offset="32%" stop-color="#9a938c" />
-				<stop offset="55%" stop-color="#7f7a76" />
-				<stop offset="85%" stop-color="#8f959a" />
-			</linearGradient>
 			<linearGradient id="shade-colors" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150">
 				<stop offset="0%" stop-color="#1f2a4a" stop-opacity="0.2" />
 				<stop offset="85%" stop-color="#1f2a4a" stop-opacity="0.08" />
 			</linearGradient>
-			<!-- rock relief lit from the left, the same noise makes the snow line jagged.
-				Larger than the panel, because the displacement leaves holes at the edges -->
-			<filter
-				id="rock"
-				filterUnits="userSpaceOnUse"
-				x="-50"
-				y="-50"
-				width="400"
-				height="250"
-				color-interpolation-filters="sRGB"
-			>
-				<feTurbulence type="fractalNoise" baseFrequency="0.03 0.022" numOctaves="5" seed="4" result="noise" />
-				<feDisplacementMap
-					in="SourceGraphic"
-					in2="noise"
-					scale="75"
-					xChannelSelector="R"
-					yChannelSelector="G"
-					result="color"
-				/>
-				<feDiffuseLighting
-					in="noise"
-					surfaceScale="6"
-					diffuseConstant="1.25"
-					lighting-color="white"
-					result="light"
-				>
-					<feDistantLight azimuth="215" elevation="55" />
-				</feDiffuseLighting>
-				<feComposite in="color" in2="light" operator="arithmetic" k1="1" />
-			</filter>
 			<clipPath id="mountain"><path d={paths?.mountain} /></clipPath>
 			<!-- one panel, in the coordinates of #hills and the price line -->
 			<clipPath id="panel">
@@ -194,15 +156,8 @@
 		>
 			<!-- inline styles, because the stylesheet does not reach the <use> copy in every browser -->
 			<g clip-path="url(#mountain)">
-				<g filter="url(#rock)">
-					<rect
-						x="-50"
-						y="-50"
-						width="400"
-						height="250"
-						style="fill: url('#rock-colors'); stroke: none"
-					/>
-				</g>
+				<path d={paths?.mountain} style="fill: #8d8883" />
+				<path d={paths?.snow} style="fill: #f7fafd" />
 				{#each paths?.shades as shade}
 					<path d={shade} style="fill: url('#shade-colors')" />
 				{/each}

@@ -40,6 +40,15 @@ function spur([x, y]: Point, lean: number, length: number): Point[] {
 		]);
 }
 
+// An uneven, gently jagged line across the panel
+function snowLine(): Point[] {
+	let level = 40;
+	return d3.range(-10, 320, 10).map((x, i) => {
+		level += (40 - level) * 0.3 + jitter(10);
+		return [x + jitter(8), level + (i % 2 && 2 + Math.random() * 6)];
+	});
+}
+
 // SVG paths for the price line and the mountains below it, in a panel 300 wide
 export function drawMountains(data: CurrData[]) {
 	const x = d3.scaleTime([data[0].date, data[data.length - 1].date], [0, 300]);
@@ -92,6 +101,7 @@ export function drawMountains(data: CurrData[]) {
 		price: path(price),
 		skyline: path(skyline),
 		mountain: path([[0, FOOT], ...skyline, [300, FOOT]]),
+		snow: path([[-10, 0], ...snowLine(), [310, 0]]),
 		shades,
 		ridges,
 		cracks
