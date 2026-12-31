@@ -11,7 +11,6 @@
 	import img_happy from '../assets/happy.svg';
 	import img_suspect from '../assets/suspect.svg';
 	import { onMount } from 'svelte';
-	import { COINCAP_API_KEY } from '$app/env/public';
 
 	const startDate = new Date();
 	startDate.setFullYear(startDate.getFullYear() - 1);
@@ -30,13 +29,16 @@
 
 	async function fetchPrices(start: Date): Promise<CurrData[]> {
 		const res = await fetch(
-			`https://rest.coincap.io/v3/assets/bitcoin/history?interval=d1&start=${start.getTime()}&end=${Date.now()}`,
-			{ headers: { Authorization: `Bearer ${COINCAP_API_KEY}` } }
+			// shortcut: Bitstamp returns at most 1000 days per call, page the requests if min goes further back
+			`https://www.bitstamp.net/api/v2/ohlc/btcusd/?step=86400&limit=1000&start=${Math.floor(start.getTime() / 1000)}`
 		);
-		if (!res.ok) throw new Error(`CoinCap responded with ${res.status}`);
-		const { data }: { data: { priceUsd: string; date: string }[] } = await res.json();
-		if (!data.length) throw new Error('CoinCap returned no prices');
-		return data.map((item) => ({ date: new Date(item.date), priceUsd: +item.priceUsd }));
+		if (!res.ok) throw new Error(`Bitstamp responded with ${res.status}`);
+		const { data }: { data: { ohlc: { timestamp: string; close: string }[] } } = await res.json();
+		if (!data.ohlc.length) throw new Error('Bitstamp returned no prices');
+		return data.ohlc.map((day) => ({
+			date: new Date(+day.timestamp * 1000),
+			priceUsd: +day.close
+		}));
 	}
 
 	async function update(start: Date) {
