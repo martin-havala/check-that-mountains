@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { MOOD_IMAGE, type CurrData } from '#lib/model.ts';
-	import { analyseData, renderData } from '#lib/data.ts';
+	import { analyseData } from '#lib/data.ts';
+	import { drawMountains } from '#lib/mountains.ts';
 	import { coins } from '#lib/coins.ts';
 	import { DateInput } from 'date-picker-svelte';
 	import img_check from '../assets/check_out.svg';
@@ -26,10 +27,10 @@
 		[MOOD_IMAGE.DISAPPOINTED]: img_suspect
 	};
 
-	let svg: SVGSVGElement;
 	let coin = $state.raw(coins[0]);
 	let picked = $state.raw(yearAgo);
 	const start = $derived(picked < coin.since ? coin.since : picked);
+	let paths = $state.raw<ReturnType<typeof drawMountains>>();
 	let moodImg = $state(img_happy);
 	let failed = $state(false);
 
@@ -86,9 +87,8 @@
 		fetchPrices(coin.market, start)
 			.then((prices) => {
 				if (stale) return;
-				const result = analyseData(prices);
-				renderData(svg, result);
-				moodImg = moodImages[result.moodImg];
+				paths = drawMountains(prices);
+				moodImg = moodImages[analyseData(prices)];
 				failed = false;
 			})
 			.catch((error) => {
@@ -121,25 +121,52 @@
 	<p role="alert">Could not load {coin.name} prices. Please try again later.</p>
 {/if}
 <div class="meme">
-	<svg bind:this={svg}>
+	<svg>
 		<defs>
-			<linearGradient id="gradient" gradientTransform="rotate(270, 0.5, 0.5)">
-				<stop offset="0%" stop-color="#62b03e" />
-				<stop offset="33%" stop-color="#62b03e" />
-				<stop offset="33%" stop-color="#62b03e" />
-				<stop offset="33%" stop-color="black" />
-				<stop offset="33.5%" stop-color="black" />
-				<stop offset="33.5%" stop-color="green" />
-
-				<stop offset="44%" stop-color="green" />
-				<stop offset="44%" stop-color="black" />
-				<stop offset="44.5%" stop-color="black" />
-				<stop offset="44.5%" stop-color="rgba(126, 126, 130, 1)" />
-				<stop offset="77%" stop-color="rgba(126, 126, 130, 1)" />
-				<stop offset="90%" stop-color="rgba(255, 255, 255, 1)" />
-				<stop offset="100%" stop-color="rgba(255, 255, 255, 1)" />
+			<!-- snow, rock and haze from top to bottom -->
+			<linearGradient id="rock-colors" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150">
+				<stop offset="29%" stop-color="#f7fafd" />
+				<stop offset="32%" stop-color="#9a938c" />
+				<stop offset="55%" stop-color="#7f7a76" />
+				<stop offset="85%" stop-color="#8f959a" />
 			</linearGradient>
-			<!-- one panel, in the coordinates of #hills and #plot -->
+			<linearGradient id="shade-colors" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150">
+				<stop offset="0%" stop-color="#1f2a4a" stop-opacity="0.2" />
+				<stop offset="85%" stop-color="#1f2a4a" stop-opacity="0.08" />
+			</linearGradient>
+			<!-- rock relief lit from the left, the same noise makes the snow line jagged.
+				Larger than the panel, because the displacement leaves holes at the edges -->
+			<filter
+				id="rock"
+				filterUnits="userSpaceOnUse"
+				x="-50"
+				y="-50"
+				width="400"
+				height="250"
+				color-interpolation-filters="sRGB"
+			>
+				<feTurbulence type="fractalNoise" baseFrequency="0.03 0.022" numOctaves="5" seed="4" result="noise" />
+				<feDisplacementMap
+					in="SourceGraphic"
+					in2="noise"
+					scale="75"
+					xChannelSelector="R"
+					yChannelSelector="G"
+					result="color"
+				/>
+				<feDiffuseLighting
+					in="noise"
+					surfaceScale="6"
+					diffuseConstant="1.25"
+					lighting-color="white"
+					result="light"
+				>
+					<feDistantLight azimuth="215" elevation="55" />
+				</feDiffuseLighting>
+				<feComposite in="color" in2="light" operator="arithmetic" k1="1" />
+			</filter>
+			<clipPath id="mountain"><path d={paths?.mountain} /></clipPath>
+			<!-- one panel, in the coordinates of #hills and the price line -->
 			<clipPath id="panel">
 				<rect x="0" y="-30" width="300" height="300" />
 			</clipPath>
@@ -160,14 +187,32 @@
 
 		<g
 			id="hills"
-			class="hills"
 			clip-path="url(#panel)"
 			stroke-linecap="round"
 			stroke-linejoin="round"
 			transform="translate(300, 30)"
-		></g>
+		>
+			<!-- inline styles, because the stylesheet does not reach the <use> copy in every browser -->
+			<g clip-path="url(#mountain)">
+				<g filter="url(#rock)">
+					<rect
+						x="-50"
+						y="-50"
+						width="400"
+						height="250"
+						style="fill: url('#rock-colors'); stroke: none"
+					/>
+				</g>
+				{#each paths?.shades as shade}
+					<path d={shade} style="fill: url('#shade-colors')" />
+				{/each}
+				<path d={paths?.cracks} style="fill: none; stroke: black; stroke-width: 0.6; opacity: 0.6" />
+				<path d={paths?.ridges} style="fill: none; stroke: black; stroke-width: 1" />
+			</g>
+			<path d={paths?.skyline} style="fill: none; stroke: black; stroke-width: 2.5" />
+		</g>
 		<use href="#hills" x="-300" y="300" />
-		<g id="plot" clip-path="url(#panel)" transform="translate(0,330)"></g>
+		<path class="currency" d={paths?.price} clip-path="url(#panel)" transform="translate(0,330)" />
 		<line x1="0" y1="360" x2="300" y2="360" />
 		<line x1="0" y1="400" x2="300" y2="400" />
 		<line x1="0" y1="440" x2="300" y2="440" />
@@ -219,19 +264,10 @@
 	svg {
 		width: 600px;
 		height: 600px;
-		:global(path.skyline) {
-			opacity: 1;
-			fill: url('#gradient');
-		}
-
-		:global(.currency) {
+		.currency {
+			fill: none;
 			stroke: orange;
 			stroke-width: 3;
-			opacity: 1;
-		}
-
-		:global(path) {
-			fill: transparent;
 			stroke-linecap: round;
 			stroke-linejoin: round;
 		}
