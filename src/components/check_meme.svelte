@@ -10,10 +10,13 @@
 	import img_desperate from '../assets/desperate.svg';
 	import img_happy from '../assets/happy.svg';
 	import img_suspect from '../assets/suspect.svg';
+	import { range } from 'd3';
 	import { onMount } from 'svelte';
 
 	const startDate = new Date();
 	startDate.setFullYear(startDate.getFullYear() - 1);
+	// first day in Bitstamp's price history
+	const minDate = new Date(2011, 7, 18);
 	const maxDate = new Date();
 	maxDate.setDate(maxDate.getDate() - 3);
 
@@ -27,10 +30,10 @@
 	let moodImg = $state(img_happy);
 	let failed = $state(false);
 
-	async function fetchPrices(start: Date): Promise<CurrData[]> {
+	// Bitstamp returns at most 1000 days per call
+	async function fetchPage(start: number): Promise<CurrData[]> {
 		const res = await fetch(
-			// shortcut: Bitstamp returns at most 1000 days per call, page the requests if min goes further back
-			`https://www.bitstamp.net/api/v2/ohlc/btcusd/?step=86400&limit=1000&start=${Math.floor(start.getTime() / 1000)}`
+			`https://www.bitstamp.net/api/v2/ohlc/btcusd/?step=86400&limit=1000&start=${start}`
 		);
 		if (!res.ok) throw new Error(`Bitstamp responded with ${res.status}`);
 		const { data }: { data: { ohlc: { timestamp: string; close: string }[] } } = await res.json();
@@ -41,13 +44,24 @@
 		}));
 	}
 
+	async function fetchPrices(start: Date) {
+		const starts = range(Math.floor(start.getTime() / 1000), Date.now() / 1000, 1000 * 86400);
+		return (await Promise.all(starts.map(fetchPage))).flat();
+	}
+
+	let latest: Date;
+
 	async function update(start: Date) {
+		latest = start;
 		try {
-			const result = analyseData(await fetchPrices(start));
+			const prices = await fetchPrices(start);
+			if (start !== latest) return; // a newer date was picked meanwhile
+			const result = analyseData(prices);
 			renderData(svg, result);
 			moodImg = moodImages[result.moodImg];
 			failed = false;
 		} catch (error) {
+			if (start !== latest) return;
 			console.error(error);
 			failed = true;
 		}
@@ -63,7 +77,7 @@
 	<DateInput
 		id="start-date"
 		value={startDate}
-		min={startDate}
+		min={minDate}
 		max={maxDate}
 		closeOnSelection
 		onselect={update}
