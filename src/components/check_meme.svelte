@@ -121,6 +121,15 @@
 	<p role="alert">Could not load {coin.name} prices. Please try again later.</p>
 {/if}
 <div class="meme">
+	<!-- behind the svg, so that the moving clouds do not repaint it -->
+	<div class="skies">
+		{#each [clouds_backwards, clouds, clouds, clouds_backwards] as image}
+			<div
+				class={['sky', { reverse: image === clouds_backwards }]}
+				style:--clouds={`url("${image}")`}
+			></div>
+		{/each}
+	</div>
 	<svg>
 		<defs>
 			<linearGradient id="shade-colors" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150">
@@ -141,11 +150,6 @@
 				style="fill:none; stroke: black; stroke-width: 3px;pointer-events: none;"
 			/>
 		</defs>
-
-		<image href={clouds_backwards} height="300" width="300" x="0" y="0" />
-		<image href={clouds} height="300" width="300" x="0" y="300" />
-		<image href={clouds} height="300" width="300" x="300" y="0" />
-		<image href={clouds_backwards} height="300" width="300" x="300" y="300" />
 
 		<g
 			id="hills"
@@ -217,6 +221,7 @@
 
 <style>
 	svg {
+		position: relative;
 		width: 600px;
 		height: 600px;
 		.currency {
@@ -258,6 +263,52 @@
 	.meme {
 		position: relative;
 		width: 600px;
+	}
+	.skies {
+		position: absolute;
+		display: grid;
+		grid-template-columns: 300px 300px;
+	}
+	.sky {
+		position: relative;
+		height: 300px;
+		overflow: hidden;
+		background: rgb(187 221 244);
+	}
+	/* The cloud images are 400px wide and start 30px left of the panel.
+		Small distant clouds drift slower, behind the near ones */
+	.sky::before,
+	.sky::after {
+		content: '';
+		position: absolute;
+		left: -30px;
+		width: 730px;
+		height: 300px;
+		background: var(--clouds) 0 0 / 400px 300px;
+		animation: drift 120s linear infinite;
+	}
+	.sky::before {
+		top: 12px;
+		height: 150px;
+		background-size: 200px 150px;
+		opacity: 0.45;
+		animation-duration: 360s;
+	}
+	/* these panels look the other way */
+	.reverse::before,
+	.reverse::after {
+		animation-direction: reverse;
+	}
+	@keyframes drift {
+		to {
+			transform: translateX(-400px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sky::before,
+		.sky::after {
+			animation: none;
+		}
 	}
 	/* zero-size box at the center of the coin icon, the ring is laid out around it */
 	.coins {
